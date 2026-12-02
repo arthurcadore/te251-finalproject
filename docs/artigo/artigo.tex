@@ -58,6 +58,9 @@
 
 % Identificadores de código, arquivos e valores literais: Times itálico (o modelo pede Times em todo o texto).
 \newcommand{\cod}[1]{\textit{#1}}
+% Aspas e apóstrofos retos em consultas (no babel, o caractere " é ativo e suprime o espaço seguinte).
+\newcommand{\asp}{\textquotedbl}
+\newcommand{\apos}{\textquotesingle}
 
 \begin{document}
 
@@ -78,60 +81,64 @@
 % Nota de rodapé única admitida pelo modelo (sem numeração).
 {\renewcommand{\thefootnote}{}%
  \footnotetext{\hspace{-1.5em}\fontsize{8}{9.5}\selectfont
- A. C. M. Barcella, M. G. L. Filho, P. K. Jesus, P. H. S. Tenório. Trabalho final da disciplina TE-251, ITA, 2026.}}
+ A. C. M. Barcella, M. G. Labriola Filho, P. K. de Jesus, P. H. S. Tenório. Trabalho final da disciplina TE-251, ITA, 2026.}}
 % TODO(grupo): se quiserem seguir o modelo à risca, acrescentar os e-mails dos autores na nota acima.
 
-\resumo{Este trabalho apresenta um coletor de artigos científicos que consulta oito bases acadêmicas em paralelo, funde os registros duplicados e submete o título, o resumo e as palavras-chave de cada artigo a um modelo de linguagem de grande porte (LLM) executado localmente, que o classifica segundo critérios do pesquisador. O programa que envolve o modelo restringe a resposta a três classes, exige um trecho transcrito literalmente do resumo e isola as falhas de cada artigo. Em uma consulta sobre radar de abertura sintética aplicado à agricultura, 434 artigos foram triados, e os primeiros colocados pertenciam ao tema. Em uma consulta sobre velas solares em sistemas de asteroides, o modelo incluiu artigos sem relação com velas solares, apoiado em citações autênticas que não sustentavam a decisão. A análise indica que os controles abrangem o formato da resposta, mas não o seu conteúdo, e que não há aprovação humana por artigo.}
+\resumo{Este trabalho apresenta um coletor de artigos científicos que consulta oito bases acadêmicas em paralelo, funde os registros duplicados e submete o título, o resumo e as palavras-chave de cada artigo a um modelo de linguagem de grande porte (LLM) executado localmente, que o classifica segundo critérios do pesquisador. Um programa de controle restringe a resposta a três classes, exige uma citação textual do resumo como evidência e isola as falhas de cada artigo. Em uma consulta sobre radar de abertura sintética aplicado à agricultura, 434 artigos foram triados, e os primeiros colocados pertenciam ao tema. Em outra, sobre velas solares em sistemas de asteroides, o modelo incluiu artigos alheios ao tema, com citações autênticas que não sustentavam a decisão. Conclui-se que os controles verificam o formato da resposta, mas não o seu conteúdo, e que a seleção final requer a conferência do pesquisador.}
 
 \palavraschave{triagem de literatura, modelos de linguagem, garantia de inteligência artificial.}
 
 % ══════════════════════════════════════════════════════════════
 \section{Introdução}
 
-A revisão bibliográfica inicia-se por duas tarefas repetitivas: a execução da mesma consulta em diversas bases e a leitura de centenas de títulos e resumos para selecionar os trabalhos pertinentes. Os guias de revisão sistemática tratam essa seleção por título e resumo como uma etapa própria, que deve ser registrada e relatada \cite{kitchenham}, \cite{prisma}. Cada base acadêmica possui sintaxe de consulta, filtros, campos e limites de taxa próprios. A execução manual é lenta, e uma automação descuidada viola os termos de uso das bases ou produz uma lista de procedência desconhecida.
+A revisão bibliográfica inicia-se por duas tarefas repetitivas: a execução da mesma consulta em diversas bases e a leitura de centenas de títulos e resumos para selecionar os trabalhos pertinentes. Essa seleção, denominada triagem, é tratada pelos guias de revisão sistemática como uma etapa própria, que deve ser registrada e relatada \cite{kitchenham}, \cite{prisma}. Cada base acadêmica possui sintaxe de consulta, filtros, campos e limites de requisições próprios. A execução manual é lenta, e uma automação descuidada pode violar os termos de uso das bases ou produzir uma lista de procedência desconhecida.
 
-Duas linhas de trabalho são próximas a este. A primeira é a infraestrutura aberta de metadados: OpenAlex \cite{openalex}, Semantic Scholar \cite{s2} e OpenCitations \cite{opencitations} disponibilizam metadados e citações por meio de interfaces de programação de aplicações (APIs), mas cada uma abrange apenas o próprio índice, e a integração dos resultados cabe a quem as consulta. A segunda é a triagem automatizada: classificadores de citações já foram empregados para reduzir o esforço de preparação de revisões sistemáticas \cite{cohen}, e ferramentas como Rayyan \cite{rayyan} e ASReview \cite{asreview} apoiam a triagem, mantendo uma pessoa responsável pela decisão sobre cada artigo. Nessas ferramentas, a busca nas bases e a triagem constituem etapas separadas.
+Trabalhos relacionados dividem-se em dois grupos. O primeiro compreende as infraestruturas abertas de metadados, isto é, de dados descritivos das publicações, como título, autores e ano. OpenAlex \cite{openalex}, Semantic Scholar \cite{s2} e OpenCitations \cite{opencitations} disponibilizam metadados e citações por meio de interfaces de programação de aplicações (\emph{application programming interfaces}, APIs), mas cada uma abrange apenas o próprio índice, e a integração dos resultados cabe a quem as consulta. O segundo grupo compreende os métodos de triagem automatizada. Classificadores automáticos já foram empregados para reduzir o esforço de preparação de revisões sistemáticas \cite{cohen}, e ferramentas como Rayyan \cite{rayyan} e ASReview \cite{asreview} apoiam a triagem, mantendo uma pessoa responsável pela decisão sobre cada artigo. Nessas ferramentas, a busca nas bases e a triagem constituem etapas separadas.
 
-Os autores desenvolveram um coletor para Linux, em Python, que consulta em paralelo OpenAlex, Semantic Scholar, Crossref, arXiv, PubMed, Europe PMC, CORE e DOAJ, grava um arquivo CSV (valores separados por vírgula) por base e um arquivo consolidado sem duplicatas e, em seguida, classifica cada artigo do consolidado com um modelo de linguagem de grande porte (LLM, do inglês \emph{large language model}) executado localmente pelo Ollama. O produto final é o arquivo \cod{ranking.csv}, ordenado por uma pontuação e acompanhado de uma justificativa por artigo. O sistema é operado por uma interface web protegida por \emph{token} e conta com 220 testes automatizados executados sem acesso à internet.
+Neste trabalho, desenvolveu-se um coletor em linguagem Python que consulta em paralelo as bases OpenAlex, Semantic Scholar, Crossref, arXiv, PubMed, Europe PMC, CORE e DOAJ. O sistema foi desenvolvido e executado em ambiente Linux; o seu funcionamento em outros sistemas operacionais não foi avaliado. Os resultados de cada base são gravados em um arquivo tabular no formato CSV (\emph{comma-separated values}) e reunidos em um arquivo consolidado, sem duplicatas. Em seguida, cada artigo do consolidado é classificado por um modelo de linguagem de grande porte (\emph{large language model}, LLM), isto é, um modelo estatístico treinado em grandes volumes de texto para gerar linguagem natural. O modelo é executado no próprio computador do pesquisador por meio do Ollama, programa que carrega e executa LLMs localmente. O produto final é o arquivo \cod{ranking.csv}, ordenado por uma pontuação e acompanhado de uma justificativa por artigo. O sistema é operado por uma interface web, cujo acesso remoto exige uma chave de autenticação.
 
-O emprego de um LLM nessa etapa traz um risco conhecido: o modelo produz texto fluente que pode contradizer a fonte ou não encontrar apoio nela \cite{ji}. Este artigo descreve a técnica adotada e os resultados efetivamente obtidos e discute, sobretudo, o grau de confiança que o resultado admite: o que o sistema não faz, em que pontos uma pessoa intervém, de onde provêm as afirmações do modelo e quais são as consequências de um erro do modelo.
+O emprego de um LLM nessa etapa traz um risco conhecido, denominado alucinação: o modelo produz texto fluente que pode contradizer a fonte ou não encontrar apoio nela \cite{ji}. Este artigo descreve a técnica adotada e os resultados obtidos e discute, sobretudo, o grau de confiança que o resultado admite: os limites do sistema, os pontos de intervenção humana, a origem das afirmações do modelo e as consequências de seus erros.
 
 % ══════════════════════════════════════════════════════════════
 \section{Método}
 
 \subsection{Coleta e consolidação}
 
-Um orquestrador dispara uma tarefa assíncrona por base. Cada base dispõe de um limitador próprio, composto por um balde de fichas (\emph{token bucket}) e um semáforo: ao receber a resposta HTTP 429, a taxa é reduzida à metade, o cabeçalho \cod{Retry-After} é respeitado e a taxa somente volta a crescer, em 25\,\%, após 20 respostas bem-sucedidas consecutivas, sem ultrapassar o valor inicial. A falha de uma base não interrompe as demais; o relatório da execução registra o estado de cada base (\cod{ok}, \cod{parcial}, \cod{falhou} ou \cod{pulada}) e o respectivo motivo. Um prazo global, de 300\,s na interface, encerra as bases que ainda estejam em busca, as quais preservam os registros já gravados.
+Um orquestrador, componente que coordena a execução, inicia uma tarefa concorrente por base. Cada tarefa dispõe de um limitador próprio, com dois mecanismos. O primeiro é o algoritmo \emph{token bucket}, que controla a taxa de requisições: cada requisição consome uma permissão, e novas permissões são geradas a uma taxa constante. O segundo é um semáforo, que restringe o número de requisições simultâneas. Quando a base responde com o código HTTP 429, que indica excesso de requisições, a taxa é reduzida à metade e o sistema aguarda o intervalo informado pelo servidor no cabeçalho \cod{Retry-After} ou, na ausência deste, um intervalo crescente a cada tentativa. A taxa é elevada em 25\,\% a cada 20 respostas bem-sucedidas consecutivas, sem ultrapassar o valor inicial.
 
-Na consolidação, dois registros são considerados o mesmo artigo quando compartilham o identificador de objeto digital (DOI), o PMID, o PMCID ou o identificador arXiv, ou quando apresentam o mesmo título normalizado, com cinco ou mais palavras, e o mesmo ano. Após a fusão, permanecem apenas os artigos que possuem DOI \emph{e} resumo.
+A falha de uma base não interrompe as demais: o relatório da execução registra o estado de cada base (\cod{ok}, \cod{parcial}, \cod{falhou} ou \cod{pulada}) e o respectivo motivo. Um prazo global, de 300\,s por padrão na interface, encerra as buscas ainda em andamento e preserva os registros já gravados.
 
-\subsection{A técnica: triagem por LLM com saída estruturada e citação verificada}
+A consolidação reúne em um único registro as ocorrências de um mesmo artigo em bases distintas. Essa identificação ocorre em duas etapas. Na primeira, são agrupados os registros que possuem em comum ao menos um identificador persistente: o DOI (\emph{digital object identifier}), o PMID (identificador do PubMed), o PMCID (identificador do PubMed Central) ou o identificador do arXiv. Na segunda, são agrupados os registros com o mesmo ano de publicação e o mesmo título, comparado após a remoção de acentos e de pontuação e sem distinção entre maiúsculas e minúsculas. Essa segunda regra aplica-se somente a títulos com cinco ou mais palavras, pois títulos curtos tendem a coincidir por acaso, e nunca reúne registros com DOIs diferentes. Por fim, são descartados os artigos que, mesmo após a fusão, não possuem DOI ou não possuem resumo: o primeiro é necessário para a identificação do artigo, e o segundo, para a triagem.
 
-A técnica consiste na triagem de cada artigo por um LLM local, com a resposta restrita a um esquema e ancorada em um trecho literal do resumo. O modelo não decide isoladamente o que integra a revisão: ele propõe uma classe e uma justificativa, e o programa que o envolve (o \emph{harness}, implementado no módulo \cod{coletor/ranking.py}) decide se a resposta é aceita. A ideia de condicionar a geração a um texto-fonte provém da geração aumentada por recuperação \cite{rag}. Neste trabalho, a fonte é o resumo do próprio artigo, e a citação exigida torna verificável a origem da decisão.
+\subsection{Triagem por LLM}
 
-\subsubsection{Entrada do modelo} O modelo recebe um único \emph{prompt} por artigo, composto por quatro blocos: os critérios de triagem informados pelo pesquisador na interface e o título, o resumo e as palavras-chave provenientes do arquivo \cod{consolidado.csv}. O \emph{prompt} determina que esses textos sejam tratados apenas como material de consulta, que instruções neles contidas sejam ignoradas e que nada seja inferido a partir do artigo completo. Essa instrução constitui uma defesa parcial contra a injeção indireta de instruções, na qual o próprio texto processado pelo modelo veicula comandos \cite{greshake}. O modelo não recebe o texto completo, não acessa a internet e não tem acesso aos demais artigos.
+Cada artigo é avaliado individualmente por um LLM local, cuja resposta deve obedecer a uma estrutura predefinida e apresentar, como evidência, uma citação textual do resumo. O modelo não decide isoladamente o que integra a revisão: ele propõe uma classe e uma justificativa, e um programa de controle, aqui denominado \emph{harness}, verifica a resposta e decide se ela é aceita. A ideia de condicionar a geração a um texto-fonte provém da geração aumentada por recuperação (\emph{retrieval-augmented generation}, RAG), na qual documentos recuperados são fornecidos ao modelo como base para a resposta \cite{rag}. Neste trabalho, a fonte é o resumo do próprio artigo, e a citação exigida permite verificar se o trecho apresentado como evidência pertence a essa fonte.
 
-\subsubsection{Restrições impostas pelo harness} A Tabela~I resume os controles. A resposta contém três campos: \cod{justification}, \cod{quote} e \cod{match}. O esquema JSON é fornecido ao Ollama no parâmetro \cod{format} e validado novamente pela biblioteca Pydantic, que rejeita campos adicionais. A aderência admite apenas os valores 0, 0,5 e 1, e a citação deve ocorrer no resumo exatamente, como subcadeia. Qualquer violação atribui ao artigo o estado \cod{llm\_status = erro}, registra o motivo e o desloca para o final da classificação, sem interromper o processamento do lote.
+\subsubsection{Entrada do modelo} O modelo recebe um único \emph{prompt}, isto é, um texto de instruções, por artigo. O \emph{prompt} reúne os critérios de triagem informados pelo pesquisador, o título, o resumo e as palavras-chave do artigo. Determina também que esses três textos sejam tratados apenas como material de consulta, que instruções neles contidas sejam ignoradas e que nada seja inferido sobre o artigo completo. Essa determinação constitui uma defesa parcial contra a injeção indireta de instruções, ataque no qual o próprio texto processado pelo modelo veicula comandos \cite{greshake}. O modelo não recebe o texto completo, não acessa a internet e não tem acesso aos demais artigos.
+
+\subsubsection{Restrições impostas pelo harness} A resposta do modelo contém três campos: a justificativa (\cod{justification}), a citação (\cod{quote}) e a aderência aos critérios (\cod{match}). A aderência admite apenas os valores 1, 0,5 e 0, que correspondem, respectivamente, às classes \cod{incluido}, \cod{duvidoso} e \cod{excluido}. A estrutura é descrita por um esquema JSON (\emph{JavaScript Object Notation}, formato textual para dados estruturados), que especifica os campos e os valores permitidos. Esse esquema é fornecido ao Ollama, que restringe a geração do texto, e a resposta é novamente verificada pela biblioteca de validação de dados Pydantic. A citação, por sua vez, deve reproduzir, sem nenhuma alteração, um trecho contínuo do resumo. Se qualquer verificação falhar, o artigo recebe o estado \cod{erro}, o motivo é registrado, e o artigo é posicionado ao final da classificação, sem interromper o processamento dos demais. A Tabela~\ref{tab:controles} resume os controles; nela, \emph{token} designa a unidade de texto, equivalente a uma palavra ou a parte dela, processada pelo modelo.
 
 \begin{table}[!t]
   \caption{Controles do harness sobre a resposta do modelo}
   \label{tab:controles}
   \centering\fontsize{8}{9.5}\selectfont
-  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3.9cm}@{}}
     \toprule
-    \textbf{Controle} & \textbf{Comportamento impedido ou exigido} \\
+    \textbf{Controle} & \textbf{Situação evitada} \\
     \midrule
-    Esquema JSON em \cod{format} e Pydantic com \cod{extra = "forbid"} & Campo adicional, campo ausente ou texto livre fora do JSON \\
-    $m \in \{0;\,0{,}5;\,1\}$ & Notas intermediárias, como 0,7 \\
-    \cod{quote in abstract} & Citação inventada ou vazia \\
-    Resumo vazio $\Rightarrow$ erro, sem chamada & Decisão sem fonte \\
-    \cod{num\_predict = 1024} e \cod{done\_reason} & Aceitação de resposta truncada \\
-    \cod{think = False} & Raciocínio ilimitado antes do JSON \\
-    Exceção por artigo $\Rightarrow$ \cod{erro} & Interrupção do lote por uma falha \\
-    Arquivo de recuperação por artigo & Perda do trabalho em caso de cancelamento \\
+    Validação da resposta pelo esquema JSON & Campo adicional, campo ausente ou texto fora da estrutura \\
+    Aderência restrita a $\{0;\,0{,}5;\,1\}$ & Valores intermediários, como 0,7 \\
+    Comparação exata da citação com o resumo & Citação inventada ou vazia \\
+    Rejeição de artigo sem resumo, sem chamada ao modelo & Decisão sem fonte \\
+    Limite de 1024 \emph{tokens} e rejeição de resposta interrompida por esse limite & Geração indefinida e aceitação de resposta truncada \\
+    Desativação do modo de raciocínio do modelo & Geração extensa de texto antes da resposta \\
+    Tratamento de exceções por artigo & Interrupção do lote por uma falha \\
+    Gravação em arquivo temporário após cada artigo & Perda do trabalho em caso de cancelamento \\
     \bottomrule
   \end{tabular}
 \end{table}
+
+A Fig.~\ref{fig:arq} apresenta a arquitetura do coletor. O bloco tracejado indica o ponto de intervenção humana, e o OpenCitations complementa as referências e as contagens de citações obtidas das bases. O \emph{harness}, em cinza, recebe os artigos do consolidador, envia o \emph{prompt} ao modelo, verifica a resposta e grava o arquivo final. Nenhuma resposta do modelo chega ao arquivo \cod{ranking.csv} sem passar por ele.
 
 \begin{figure}[!t]
   \centering
@@ -143,12 +150,12 @@ A técnica consiste na triagem de cada artigo por um LLM local, com a resposta r
       seta/.style={-{Latex[length=1.6mm]}, line width=0.5pt},
       node distance=0.36cm and 0.45cm]
     \node[humano] (pesq) {Pesquisador\\(consulta, critérios, modelo,\\pesos, cancelamento)};
-    \node[caixa, below=of pesq] (ui) {Interface web\\(autenticação por \emph{token})};
+    \node[caixa, below=of pesq] (ui) {Interface web\\(acesso autenticado)};
     \node[caixa, below=of ui] (orq) {Orquestrador\\(prazo global)};
-    \node[caixa, below left=0.36cm and -0.9cm of orq] (lim) {Limitador por base\\(429 $\rightarrow$ taxa/2)};
+    \node[caixa, below left=0.36cm and -0.9cm of orq] (lim) {Limitador por base\\(taxa de requisições)};
     \node[caixa, below=of lim] (apis) {8 APIs acadêmicas\\e OpenCitations};
     \node[caixa, below right=0.36cm and -0.9cm of orq] (cons) {Consolidador\\(fusão; DOI e resumo)};
-    \node[harness, below=of cons] (rank) {\emph{Harness} (\cod{ranking.py})\\\emph{prompt} $\cdot$ esquema $\cdot$\\citação literal $\cdot$ pontuação};
+    \node[harness, below=of cons] (rank) {\emph{Harness}\\\emph{prompt} $\cdot$ esquema $\cdot$\\citação $\cdot$ pontuação};
     \node[caixa, below=of rank] (llm) {LLM local\\(Ollama)};
     \node[caixa, below=0.5cm of apis] (saida) {\cod{ranking.csv}\\justificativa e evidência};
     \draw[seta] (pesq) -- (ui);
@@ -162,45 +169,49 @@ A técnica consiste na triagem de cada artigo por um LLM local, com a resposta r
     \draw[seta] (rank.west) -- ++(-0.3,0) |- (saida.east);
     \draw[seta, dashed] (saida.west) -- ++(-0.35,0) |- (pesq.west);
   \end{tikzpicture}
-  \caption{Arquitetura do coletor. Em cinza, o harness que valida a resposta do modelo; em tracejado, o ponto de intervenção humana.}
+  \caption{Arquitetura do coletor.}
   \label{fig:arq}
 \end{figure}
 
-A Fig.~1 mostra a posição do \emph{harness}: entre o consolidador e o modelo e entre o modelo e o arquivo final. Nenhuma resposta do modelo chega ao arquivo \cod{ranking.csv} sem passar por ele.
-
 \subsection{Pontuação}
 
-Seja $\mathcal{C}$ o conjunto dos artigos do consolidado e, para cada artigo $i \in \mathcal{C}$, sejam $y_i$ o ano de publicação, $n_i$ o número de citações, $\tau_i$ o tipo de publicação e $Y$ o ano corrente. Para os artigos cuja resposta foi aceita, a pontuação é
+Seja $\mathcal{C}$ o conjunto dos artigos do consolidado e, para cada artigo $i \in \mathcal{C}$, sejam $y_i$ o ano de publicação, $n_i$ o número de citações recebidas, $\tau_i$ o tipo de publicação e $Y$ o ano corrente. Para os artigos cuja resposta foi aceita, a pontuação é
 \begin{equation}
   S_i = w_a\,m_i + w_r\,r_i + w_c\,c_i + w_t\,t_i ,
+  \label{eq:score}
 \end{equation}
-em que $m_i \in \{0;\,0{,}5;\,1\}$ é a aderência atribuída pelo modelo e $r_i$, $c_i$ e $t_i$ são, respectivamente, os componentes de recência, de citações e de tipo, todos em $[0,1]$. Os pesos obedecem a
+em que $m_i \in \{0;\,0{,}5;\,1\}$ é a aderência atribuída pelo modelo; $r_i$, $c_i$ e $t_i$ são, respectivamente, os componentes de recência, de citações e de tipo, todos em $[0,1]$; e $w_a$, $w_r$, $w_c$ e $w_t$ são os pesos da aderência, da recência, das citações e do tipo. Os pesos são não negativos e têm soma unitária, o que mantém $S_i$ em $[0,1]$. Como a aderência deve responder por ao menos metade da pontuação, a soma dos outros três pesos é limitada a 0,5:
 \begin{equation}
-  \textstyle\sum_k w_k = 1, \quad 0{,}5 \le w_a \le 1, \quad 0 \le w_r, w_c, w_t \le 0{,}5 ,
+  w_r + w_c + w_t = 1 - w_a \le 0{,}5, \qquad 0{,}5 \le w_a \le 1 .
+  \label{eq:pesos}
 \end{equation}
-com o padrão $w_a = 0{,}70$ e $w_r = w_c = w_t = 0{,}10$; a interface permite alterá-los dentro desses limites.
+Os valores padrão são $w_a = 0{,}70$ e $w_r = w_c = w_t = 0{,}10$; a interface permite alterá-los dentro desses limites.
 
-Os componentes de recência e de citações usam a normalização mínimo--máximo
+Os componentes de recência e de citações utilizam a normalização mínimo--máximo, que converte um valor $x$, situado entre os extremos $a$ e $b$, para a escala de 0 a 1:
 \begin{equation}
   \mathcal{N}(x;\,a,\,b) =
   \begin{cases}
     0{,}5, & x \text{ ausente ou } a = b,\\[2pt]
     \left[\dfrac{x - a}{b - a}\right]_{0}^{1}, & \text{caso contrário},
   \end{cases}
+  \label{eq:norm}
 \end{equation}
-em que $[\,\cdot\,]_0^1$ denota o truncamento ao intervalo $[0,1]$, calculada sobre todo o conjunto $\mathcal{C}$. A recência é
+em que $[\,\cdot\,]_0^1$ denota o truncamento ao intervalo $[0,1]$. O valor 0,5 é neutro: não favorece nem penaliza o artigo sem o dado correspondente. Os extremos são calculados sobre todo o conjunto $\mathcal{C}$. A recência é
 \begin{equation}
   r_i = \mathcal{N}\big(y_i;\ \min_{j \in \mathcal{C}} y_j,\ \max_{j \in \mathcal{C}} y_j\big).
+  \label{eq:rec}
 \end{equation}
-Para não favorecer artigos antigos apenas por terem acumulado citações durante mais tempo, utiliza-se a taxa anual
+Para não favorecer artigos antigos apenas por terem acumulado citações durante mais tempo, utiliza-se a taxa anual de citações
 \begin{equation}
   \rho_i = \frac{\max(n_i, 0)}{\max(1,\ Y - y_i + 1)} ,
+  \label{eq:taxa}
 \end{equation}
-indefinida quando $n_i$ ou $y_i$ é ausente. Como essa taxa tem distribuição assimétrica, o componente de citações é calculado na escala logarítmica:
+considerada ausente quando $n_i$ ou $y_i$ é desconhecido. Como essa taxa tem distribuição assimétrica, com muitos valores baixos e poucos muito altos, o componente de citações é calculado na escala logarítmica:
 \begin{equation}
   c_i = \mathcal{N}\big(\ln(1 + \rho_i);\ \ln(1 + \rho_{\min}),\ \ln(1 + \rho_{\max})\big),
+  \label{eq:cit}
 \end{equation}
-em que $\rho_{\min}$ e $\rho_{\max}$ são os extremos de $\rho$ em $\mathcal{C}$. O componente de tipo é dado por uma tabela de valores configurável:
+em que $\rho_{\min}$ e $\rho_{\max}$ são os extremos de $\rho$ em $\mathcal{C}$. O componente de tipo é dado por uma tabela de valores configurável, cujo padrão é
 \begin{equation}
   t_i = v(\tau_i) =
   \begin{cases}
@@ -208,27 +219,29 @@ em que $\rho_{\min}$ e $\rho_{\max}$ são os extremos de $\rho$ em $\mathcal{C}$
     0{,}8, & \tau_i = \text{conferência},\\
     0{,}6, & \tau_i = \text{livro ou capítulo},\\
     0{,}5, & \tau_i = \text{\emph{preprint}} \text{ ou ausente},\\
-    0{,}4, & \text{demais tipos}.
+    0{,}4, & \text{demais tipos},
   \end{cases}
+  \label{eq:tipo}
 \end{equation}
-A pontuação é arredondada a três casas decimais, e o arquivo é ordenado por $S_i$ decrescente, com os artigos em estado \cod{erro} ao final.
+em que \emph{preprint} designa o manuscrito divulgado antes da avaliação por pares. A pontuação é arredondada a três casas decimais, e o arquivo é ordenado por $S_i$ decrescente, com os artigos em estado \cod{erro} ao final.
 
-Uma consequência de (1) e (2) é relevante para a discussão. Como $r_i, c_i, t_i \in [0,1]$, os três últimos termos somam no máximo $1 - w_a$. Para dois artigos $i$ e $j$ com $m_i > m_j$, tem-se
+Uma consequência de \eqref{eq:score} e \eqref{eq:pesos} é relevante para a discussão. Como $r_i, c_i, t_i \in [0,1]$, os três últimos termos de \eqref{eq:score} somam no máximo $1 - w_a$. Para dois artigos $i$ e $j$ com $m_i > m_j$, tem-se
 \begin{equation}
   S_i - S_j \;\ge\; w_a\,(m_i - m_j) - (1 - w_a).
+  \label{eq:limite}
 \end{equation}
-Para $m_i = 1$ e $m_j = 0$, o limite inferior é $2w_a - 1 \ge 0$; logo, um artigo incluído nunca é superado por um excluído. Para classes adjacentes ($m_i - m_j = 0{,}5$), o limite é $1{,}5\,w_a - 1$, não negativo apenas se $w_a \ge 2/3$. Com o padrão $w_a = 0{,}70$, a ordem entre classes é preservada; com $w_a = 0{,}58$, configuração usada em uma das execuções, um artigo \cod{duvidoso} recente e muito citado pode superar um artigo \cod{incluido}.
+Para $m_i = 1$ e $m_j = 0$, o limite inferior é $2w_a - 1 \ge 0$; logo, um artigo incluído nunca é superado por um excluído. Para classes adjacentes ($m_i - m_j = 0{,}5$), o limite é $1{,}5\,w_a - 1$, não negativo apenas se $w_a \ge 2/3$. Com o padrão $w_a = 0{,}70$, a ordem entre classes é preservada. Com um peso menor, por exemplo $w_a = 0{,}58$, um artigo \cod{duvidoso} recente e muito citado pode superar um artigo \cod{incluido}.
 
-\subsection{Requisitos refinados com um agente de código}
+\subsection{Refinamento de requisitos com um agente de código}
 
-O sistema foi implementado com o auxílio de um agente de código (Claude Code), orientado por um arquivo de instruções. As regras principais eram: escopo fechado; proibição de inventar campos de API, de modo que o mapeamento de cada base fosse escrito a partir de respostas reais gravadas em um teste prático; e alteração de requisitos somente por regra escrita ou por decisão dos autores. O registro dessas decisões, que distingue as automáticas das tomadas pelos autores, consta da seção 15 da especificação do projeto.
+O sistema foi implementado com o auxílio de um agente de código (Claude Code), ferramenta baseada em LLM que lê e modifica os arquivos de um projeto a partir de instruções em linguagem natural. Três regras principais orientaram o agente. A primeira vedava o acréscimo de funcionalidades não previstas na especificação. A segunda proibia a suposição de campos das APIs: a correspondência entre os campos de cada base e os do coletor foi escrita a partir de respostas reais, gravadas em um teste prático. A terceira admitia a alteração de requisitos somente por regra previamente escrita ou por decisão dos autores.
 
 % ══════════════════════════════════════════════════════════════
 \section{Resultados}
 
-As duas execuções descritas a seguir foram realizadas pela interface web. Segundo as anotações dos autores, ambas utilizaram o modelo \cod{qwen3.8:27b-mtp-bf16}, executado localmente pelo Ollama, com temperatura 0,1. Esse identificador não é gravado na pasta da execução (Seção~IV-D). Nenhuma das execuções dispõe de rotulação manual; por isso, não há medida de precisão ou de revocação, e os valores da Tabela~II são contagens extraídas dos relatórios e do arquivo \cod{ranking.csv}. O conjunto de 220 testes automatizados foi aprovado integralmente em 13/11/2026.
+As duas execuções descritas a seguir foram realizadas pela interface web. Ambas utilizaram o modelo \cod{qwen3.8:27b-mtp-bf16} com temperatura 0,1; a temperatura é o parâmetro que regula a aleatoriedade da geração, e valores próximos de zero tornam as respostas mais previsíveis. O identificador do modelo não é gravado na pasta da execução (Seção~\ref{sec:discussao}-\ref{sec:erros}). As pontuações gravadas correspondem aos pesos padrão. Nenhuma das execuções dispõe de rotulação manual, isto é, de uma classificação de referência feita por pessoas. Por isso, não foram medidas a precisão, fração dos artigos incluídos que são de fato relevantes, nem a revocação, fração dos artigos relevantes que foram incluídos. Os valores da Tabela~\ref{tab:resultados} são contagens extraídas dos relatórios e do arquivo \cod{ranking.csv}.
 
-\begin{table}[!t]
+\begin{table}[!b]
   \caption{Contagens das duas execuções}
   \label{tab:resultados}
   \centering\fontsize{8}{9.5}\selectfont
@@ -237,13 +250,13 @@ As duas execuções descritas a seguir foram realizadas pela interface web. Segu
     & \textbf{SAR e agricultura} & \textbf{Vela solar} \\
     & \textbf{07/11/2026} & \textbf{08/11/2026} \\
     \midrule
-    Bases com artigos / bases ativas & 5 / 8 & 4 / 8 \\
+    Bases com artigos / bases consultadas & 5 / 8 & 4 / 8 \\
     Registros recebidos das bases & 585 & 323 \\
     Duplicatas removidas & 24 & 52 \\
     Descartados sem DOI ou resumo & 127 & 138 \\
     Artigos triados & 434 & 133 \\
-    Respostas aceitas (\cod{ok}) & 417 & 92 \\
-    Rejeitadas (citação não literal) & 17 & 41 \\
+    Respostas aceitas & 417 & 92 \\
+    Rejeitadas (citação ausente do resumo) & 17 & 41 \\
     \cod{incluido} / \cod{duvidoso} / \cod{excluido} & 54 / 5 / 358 & 91 / 1 / 0 \\
     Tempo de busca (s) & 300,1 & 29,6 \\
     Tempo de triagem (s) & 1915,5 & 324,9 \\
@@ -253,55 +266,59 @@ As duas execuções descritas a seguir foram realizadas pela interface web. Segu
 
 \subsection{Caso com resposta adequada: radar de abertura sintética na agricultura}
 
-A consulta foi \cod{SAR AND Agriculture}, em que SAR designa o radar de abertura sintética, com limite de 200 artigos por base. Três bases falharam sem afetar as demais: OpenAlex, por chave inválida (HTTP 401); Semantic Scholar, por esgotar as tentativas após seis respostas 429; e PubMed, por atingir o prazo de 300\,s sem gravar nenhum artigo. CORE e DOAJ terminaram no estado \cod{parcial} pelo mesmo prazo. Os critérios de triagem continham definições do que se entende por SAR e por agricultura e um procedimento de decisão em cinco passos, que inclui a exclusão de outros significados da sigla, como \emph{systemic acquired resistance}.
+O radar de abertura sintética (\emph{synthetic aperture radar}, SAR) é um sensor ativo de micro-ondas que combina os ecos obtidos ao longo do deslocamento da plataforma para gerar imagens de alta resolução. A consulta foi \cod{SAR AND Agriculture}, com limite de 200 artigos por base. Três bases falharam sem afetar as demais: OpenAlex, por chave de acesso ausente ou inválida (código HTTP 401); Semantic Scholar, por esgotar as tentativas após seis respostas 429; e PubMed, por atingir o prazo de 300\,s sem gravar nenhum artigo. CORE e DOAJ terminaram no estado \cod{parcial} em razão do mesmo prazo. Os critérios de triagem continham definições de SAR e de agricultura e um procedimento de decisão em cinco passos, que inclui a exclusão de outros significados da sigla, como \emph{systemic acquired resistance} (resistência sistêmica adquirida, mecanismo de defesa de plantas).
 
-Os cinco primeiros colocados, com pontuações entre 0,926 e 0,950, tratam de SAR aplicado a culturas agrícolas (arroz, dendê, milho e culturas em geral), e as justificativas indicam o passo e os critérios aplicados. Todos os 54 artigos classificados como \cod{incluido} contêm os termos ``SAR'' ou ``radar'' no título ou no resumo; essa verificação atesta apenas a presença do termo, e não a relevância. Dezessete respostas (3,9\,\%) foram rejeitadas porque a citação não constava literalmente do resumo.
+Os cinco primeiros colocados, com pontuações entre 0,926 e 0,950, tratam de SAR aplicado a culturas agrícolas (arroz, dendê, milho, girassol e trigo), e as justificativas indicam o passo e os critérios aplicados. Todos os 54 artigos classificados como \cod{incluido} contêm os termos ``SAR'' ou ``radar'' no título ou no resumo; essa verificação atesta apenas a presença do termo, e não a relevância do artigo. Dezessete respostas (3,9\,\%) foram rejeitadas porque a citação não foi encontrada no resumo.
 
 \subsection{Caso sem resposta adequada: velas solares em sistemas de asteroides}
 
-A consulta foi digitada como \cod{'("solar sail") AND ("asteroid system" OR "binary asteroid")'}, incluindo os apóstrofos. O sistema aceitou os apóstrofos como parte da consulta e os repassou às bases; no arXiv, por exemplo, a consulta tornou-se \cod{all:' AND all:"solar sail" ...}. As bases arXiv, PubMed e Europe PMC retornaram zero resultados com estado \cod{ok}, e o DOAJ respondeu com HTTP 403. O relatório, portanto, não permite distinguir a ausência de literatura de uma consulta mal traduzida.
+A vela solar é um meio de propulsão espacial que utiliza a pressão da radiação solar sobre uma superfície refletora extensa. A consulta foi digitada como \cod{\apos(\asp solar sail\asp) AND (\asp asteroid system\asp{} OR \asp binary asteroid\asp)\apos}, incluindo os apóstrofos, com limite de 100 artigos por base. O sistema interpretou os apóstrofos como termos de busca e os repassou às bases; no arXiv, por exemplo, a consulta tornou-se \cod{all:\apos{} AND all:\asp solar sail\asp{} AND} [\dots]. As bases arXiv, PubMed e Europe PMC retornaram zero resultados com estado \cod{ok}, e o DOAJ recusou o acesso (código HTTP 403). O relatório, portanto, não permite distinguir a ausência de literatura de uma consulta mal formulada.
 
-Na triagem, o modelo não excluiu nenhum artigo e classificou 91 como \cod{incluido}. Desses 91, apenas 27 contêm a palavra ``sail'' no título ou no resumo; os outros 64 não mencionam velas solares, o que os enquadra no critério de exclusão E2 (``estuda asteroides sem utilizar velas solares''). Os dois primeiros colocados, com pontuações 0,975 e 0,964, são estudos de química de amostras dos asteroides Ryugu e Bennu, e as justificativas afirmam que ``o artigo estuda explicitamente métodos de controle de atitude de velas solares (I1)''. As citações foram aceitas porque eram trechos autênticos dos resumos, embora não sustentassem a afirmação. Além disso, 41 das 133 respostas (31\,\%) foram rejeitadas por citação não literal.
+Os critérios dessa consulta consistiam em uma lista de inclusões (I1 a I4) e exclusões (E1 a E6), sem procedimento de decisão. Na triagem, o modelo não excluiu nenhum artigo e classificou 91 como \cod{incluido}. Desses 91, apenas 27 contêm a palavra ``sail'' (vela) no título ou no resumo; a ausência do termo nos outros 64 indica que se enquadram no critério de exclusão E2 (``estuda asteroides ou sistemas de asteroides sem utilizar velas solares''). Os dois primeiros colocados, com pontuações 0,975 e 0,964, são estudos da composição de amostras dos asteroides Ryugu e Bennu. Contudo, ambas as justificativas afirmam, em tradução dos autores, que ``o artigo estuda explicitamente métodos de controle de atitude de velas solares para sistemas de asteroides (I1)''; controle de atitude é o controle da orientação do veículo no espaço. As citações foram aceitas porque eram trechos autênticos dos resumos, embora não sustentassem a afirmação. Além disso, 41 das 133 respostas (31\,\%) foram rejeitadas porque a citação não foi encontrada no resumo.
 
-Uma execução anterior, no mesmo dia, com a mesma consulta e os mesmos critérios, falhou no OpenAlex (HTTP 401), triou 70 artigos e apresentou o mesmo padrão: nenhum excluído e 40 incluídos, dos quais apenas 10 mencionam ``sail''; o modelo dessa execução não foi anotado. Os critérios dessa consulta consistiam em uma lista de inclusões e exclusões, sem procedimento de decisão. Duas consultas não bastam para atribuir a diferença de desempenho aos critérios, embora essa seja a diferença mais evidente entre os dois casos.
+Uma execução anterior, no mesmo dia, com a mesma consulta e os mesmos critérios, falhou no OpenAlex (código HTTP 401), triou 70 artigos e apresentou o mesmo padrão: nenhum excluído e 40 incluídos, dos quais apenas 10 mencionam ``sail''; o modelo utilizado nessa execução não foi anotado. A diferença mais evidente entre os dois casos é a presença de um procedimento de decisão nos critérios, mas duas consultas não bastam para atribuir a ela a diferença de desempenho.
 
 % ══════════════════════════════════════════════════════════════
 \section{Discussão: garantia do sistema}
+\label{sec:discussao}
 
-A discussão adota as características de confiabilidade do NIST AI RMF \cite{nist}, em particular validade, transparência e responsabilização, aplicadas aos componentes do próprio sistema.
+Entende-se por garantia o conjunto de evidências que justifica a confiança no comportamento de um sistema. A discussão adota as características de confiabilidade da estrutura de gestão de riscos de inteligência artificial (IA) do \emph{National Institute of Standards and Technology}, o NIST AI RMF (\emph{Artificial Intelligence Risk Management Framework}) \cite{nist}, em particular validade, transparência e responsabilização, aplicadas aos componentes do próprio sistema.
 
 \subsection{Limites do sistema}
 
-O sistema não examina o texto completo dos artigos e não verifica se a justificativa é compatível com a citação e com o critério alegado: a validação comprova que o trecho existe, mas não que ele sustenta a decisão, como mostra o caso das velas solares. O sistema não mede a própria precisão, pois não há conjunto rotulado manualmente. Os artigos descartados por ausência de DOI ou de resumo (127 e 138 nos dois casos) são contados, mas não listados; a contagem atende ao fluxograma do PRISMA \cite{prisma}, mas não permite verificar se algum artigo relevante foi excluído. Instruções ocultas em um resumo \cite{greshake} não são detectadas, além da instrução do \emph{prompt} que determina ignorá-las. A consulta não é validada quanto a caracteres espúrios, como os apóstrofos do segundo caso. A base SciELO não é consultada, pois não oferece busca por palavra-chave via API e seu arquivo \cod{robots.txt} proíbe o acesso automatizado. Por fim, o sistema não decide o que integra a revisão: o arquivo \cod{ranking.csv} é apenas uma ordem de leitura sugerida.
+O sistema não examina o texto completo dos artigos e não verifica se a justificativa é compatível com a citação e com o critério alegado: a validação comprova que o trecho existe, mas não que ele sustenta a decisão, como mostra o caso das velas solares. O sistema não mede a própria precisão, pois não há conjunto rotulado manualmente. Os artigos descartados por ausência de DOI ou de resumo (127 e 138 nos dois casos) são contados, mas não listados. A contagem fornece um dos dados exigidos pelo fluxograma da diretriz PRISMA (\emph{Preferred Reporting Items for Systematic reviews and Meta-Analyses}) \cite{prisma}, que documenta quantos registros são eliminados em cada etapa de uma revisão, mas não permite verificar se algum artigo relevante foi descartado.
+
+O sistema tampouco detecta instruções ocultas em um resumo \cite{greshake}; a única defesa é a determinação, contida no \emph{prompt}, de ignorá-las. A consulta não é validada quanto a caracteres espúrios, como os apóstrofos do segundo caso. A base SciELO não é consultada, pois não oferece busca por palavra-chave via API, e o arquivo \cod{robots.txt} do seu portal de busca, que declara as regras de acesso automatizado ao site, proíbe esse acesso. Por fim, o sistema não decide o que integra a revisão: o arquivo \cod{ranking.csv} é apenas uma ordem de leitura sugerida.
 
 \subsection{Intervenção humana}
 
-Na triagem, a intervenção humana ocorre antes e depois da execução do modelo, nunca durante. Antes, o pesquisador define a consulta e os critérios e escolhe o modelo, entre os instalados no Ollama, os pesos e a temperatura. Durante a execução, a única ação disponível é o cancelamento (\cod{POST /api/cancel}), que interrompe a coleta ou a triagem antes do artigo seguinte e preserva os arquivos parciais. Depois, a interface apresenta cada justificativa acompanhada da evidência.
+Na triagem, o pesquisador intervém antes e depois da avaliação dos artigos pelo modelo. Antes, define a consulta e os critérios e escolhe o modelo, entre os instalados no Ollama, os pesos e a temperatura. Durante a execução, a única ação disponível é o cancelamento, que interrompe a coleta, ou a triagem antes do artigo seguinte, e preserva os arquivos parciais. Depois, a interface apresenta cada justificativa acompanhada da evidência.
 
-As diretrizes de interação humano--IA de Amershi et al. \cite{amershi} recomendam, entre outros pontos, que o sistema explicite por que tomou uma decisão e que facilite a correção pelo usuário. O coletor atende à primeira recomendação, por meio da justificativa e da evidência, mas não à segunda. Não há etapa de aprovação ou correção por artigo: a interface não permite alterar o campo \cod{llm\_label}, nem assinalar uma justificativa como incorreta, e nenhuma correção retorna ao modelo ou aos critérios. O efeito manifesta-se no segundo caso: 64 inclusões sem a palavra ``sail'' alcançaram o topo da classificação, e a única barreira entre elas e a revisão é a leitura das justificativas por uma pessoa. Nenhum mecanismo exige essa leitura.
+As diretrizes de interação humano--IA de Amershi et al. \cite{amershi} recomendam, entre outros pontos, que o sistema explicite por que tomou uma decisão e que facilite a correção pelo usuário. O coletor atende à primeira recomendação, por meio da justificativa e da evidência, mas não à segunda. A interface não oferece uma etapa em que o pesquisador aprove ou corrija a classe atribuída a cada artigo, nem permite assinalar uma justificativa como incorreta; assim, nenhuma correção é reaproveitada pelo modelo ou pelos critérios. O efeito manifesta-se no segundo caso: 64 artigos sem a palavra ``sail'' foram classificados como \cod{incluido}, alguns deles no topo da classificação, e a única barreira entre eles e a revisão é a leitura das justificativas por uma pessoa. Nenhum mecanismo exige essa leitura.
 
-No desenvolvimento, ao contrário, havia uma pessoa no fluxo: o agente de código deveria interromper o trabalho e consultar os autores em qualquer caso não coberto pelas regras, além de aguardar aprovação ao final de cada fase. Quatro alterações de requisitos foram registradas como decisões dos autores, entre elas a de manter opcional a chave do Semantic Scholar, mesmo com 57 de 63 chamadas respondidas com HTTP 429 no teste prático. A análise de perigos do sistema, conduzida pelo método STPA (\emph{System-Theoretic Process Analysis}) \cite{leveson}, \cite{stpa}, foi redigida com apoio de LLM, e sua revisão humana permanece pendente.
+No desenvolvimento, ao contrário, a participação humana era obrigatória: o agente de código deveria interromper o trabalho e consultar os autores em qualquer caso não coberto pelas regras, além de aguardar aprovação ao final de cada fase. Após o teste prático das APIs, quatro definições foram registradas como decisões dos autores, entre elas a de manter opcional a chave de acesso do Semantic Scholar, embora 57 das 63 chamadas sem chave tivessem recebido o código HTTP 429. A análise de perigos do sistema foi conduzida pelo método STPA (\emph{System-Theoretic Process Analysis}), que identifica ações de controle inseguras e os cenários que as causam \cite{leveson}, \cite{stpa}. Essa análise foi redigida com apoio de LLM e ainda não passou por revisão humana, que permanece necessária.
 
 \subsection{Proveniência das afirmações do modelo}
 
-O modelo recebe apenas título, resumo e palavras-chave, todos provenientes das APIs. Quando um campo está presente em mais de uma base, o consolidado adota uma ordem de prioridade fixa; para o resumo, a ordem é PubMed, Europe PMC, OpenAlex e as demais. A citação é o único elemento da resposta com proveniência verificável, pois remete a um trecho exato do resumo daquele registro. A justificativa e o número do critério não são verificados.
+Proveniência é a possibilidade de rastrear uma afirmação até a sua origem. O modelo recebe, além dos critérios, apenas título, resumo e palavras-chave, todos provenientes das APIs. Quando o resumo está disponível em mais de uma base, o consolidado adota uma ordem de prioridade fixa: PubMed, Europe PMC, OpenAlex e, em seguida, as demais. A citação é o único elemento da resposta com proveniência verificada, pois remete a um trecho exato do resumo daquele registro. A justificativa e o número do critério não são verificados.
 
-Quando a fonte não cobre a pergunta, três situações são possíveis. Sem resumo, o artigo não chega ao modelo: é descartado na consolidação ou, caso a alcance, recebe o estado \cod{erro} sem que o modelo seja chamado. Com resumo, mas sem trecho que sustente a decisão, o modelo pode transcrever um trecho irrelevante, como nos casos de Ryugu e Bennu, e a resposta é aceita. Na falta de metadados, ano, citações ou tipo recebem o valor neutro 0,5 em (3) e (7), sem que isso seja sinalizado na classificação.
+Quando a fonte não contém a informação necessária, três situações são possíveis. Na primeira, o artigo não tem resumo: ele é descartado na consolidação ou, caso chegue à triagem, recebe o estado \cod{erro} sem que o modelo seja chamado. Na segunda, o resumo existe, mas não contém trecho que sustente a decisão: o modelo pode transcrever um trecho irrelevante, como nos casos de Ryugu e Bennu, e a resposta é aceita. Na terceira, faltam metadados: ano, citações ou tipo ausentes recebem o valor neutro 0,5, conforme \eqref{eq:norm} e \eqref{eq:tipo}, sem que isso seja sinalizado na classificação.
 
 \subsection{Consequências de erros do modelo}
+\label{sec:erros}
 
-\subsubsection{Classe incorreta} Por (8), com $w_a \ge 0{,}5$, um artigo com $m = 1$ nunca fica abaixo de um artigo com $m = 0$; recência, citações e tipo ordenam os artigos apenas dentro de cada classe ou, com $w_a < 2/3$, entre classes adjacentes. Um erro de classe, portanto, não é compensado pelos metadados: desloca o artigo do final para o bloco superior da classificação, ou o inverso, e nenhum outro componente confere a classe atribuída.
+\subsubsection{Classe incorreta} Por \eqref{eq:limite}, com $w_a \ge 0{,}5$, um artigo com $m = 1$ nunca fica abaixo de um artigo com $m = 0$; recência, citações e tipo ordenam os artigos apenas dentro de cada classe ou, com $w_a < 2/3$, também entre classes adjacentes. Um erro de classe, portanto, não é compensado pelos metadados: desloca o artigo do final para o bloco superior da classificação, ou o inverso, e nenhum outro componente confere a classe atribuída.
 
-\subsubsection{Fato inventado} Quando o fato inventado é a citação, o \emph{harness} o detecta: houve 17 e 41 rejeições nos dois casos, e esses artigos foram deslocados para o final com o motivo registrado. Quando o fato inventado está na justificativa, acompanhada de uma citação autêntica, a resposta é aceita; trata-se de uma afirmação sem apoio na fonte, no sentido de Ji et al. \cite{ji}, que o \emph{harness} não identifica. Esse é o modo de falha evidenciado pelo segundo caso, e nenhum teste o cobre, pois os testes da triagem simulam as respostas do Ollama.
+\subsubsection{Fato inventado} Quando o fato inventado é a citação, o \emph{harness} o detecta: houve 17 e 41 rejeições nos dois casos, e esses artigos foram deslocados para o final com o motivo registrado. Quando o fato inventado está na justificativa, acompanhada de uma citação autêntica, a resposta é aceita; trata-se de uma alucinação, no sentido de Ji et al. \cite{ji}, que o \emph{harness} não identifica. Esse é o modo de falha evidenciado pelo segundo caso.
 
-\subsubsection{Mudança de versão} O modelo é escolhido a cada execução, e o padrão definido no código (\cod{qwen3.5:0.8b}) difere do utilizado nos resultados (\cod{qwen3.8:27b-mtp-bf16}). A pasta da execução registra a configuração da busca, os critérios e os tempos, mas não o modelo, a versão, os pesos ou a temperatura. Uma substituição do modelo ou uma atualização realizada pelo Ollama ocorre sem registro, e o arquivo \cod{ranking.csv} não identifica o modelo que o produziu. Com temperatura 0,1, nem mesmo a mesma versão assegura respostas idênticas. Como os 220 testes não invocam o modelo, uma mudança de versão não provoca a falha de nenhum teste.
+\subsubsection{Mudança de versão} O modelo é escolhido a cada execução, e o padrão definido no código (\cod{qwen3.5:0.8b}) difere do utilizado nos resultados (\cod{qwen3.8:27b-mtp-bf16}). A pasta da execução registra a configuração da busca, os critérios e os tempos, mas não o modelo, a versão, os pesos ou a temperatura. Uma substituição ou atualização do modelo ocorre, portanto, sem registro, e o arquivo \cod{ranking.csv} não identifica o modelo que o produziu. Com temperatura 0,1, nem mesmo a mesma versão assegura respostas idênticas. Além disso, a verificação automatizada do programa utiliza respostas simuladas em lugar do modelo e, por isso, não detecta alterações de comportamento decorrentes de uma mudança de versão.
 
 % ══════════════════════════════════════════════════════════════
 \section{Conclusão}
 
-Demonstrou-se que o coletor realiza a busca em oito bases em paralelo sem que a falha de uma afete as demais, que funde duplicatas entre bases e que o \emph{harness} impede o modelo de devolver classes fora de $\{0;\,0{,}5;\,1\}$, campos inesperados, respostas truncadas ou citações ausentes do resumo. Esses controles possuem testes, e os 220 testes são aprovados sem acesso à internet. Em um tema com critérios detalhados, os primeiros colocados pertenciam ao tema. Mostrou-se também, por (8), que a pontuação preserva a separação entre artigos incluídos e excluídos para qualquer configuração de pesos admitida pela interface.
+Apresentou-se um coletor que realiza a busca em oito bases em paralelo, sem que a falha de uma interrompa as demais, e que funde os registros duplicados. O \emph{harness} rejeita respostas com classes fora de $\{0;\,0{,}5;\,1\}$, campos inesperados, texto truncado ou citações ausentes do resumo. No tema com critérios detalhados, os primeiros colocados pertenciam ao assunto pesquisado. Mostrou-se também, por \eqref{eq:limite}, que um artigo excluído nunca supera um artigo incluído, para qualquer configuração de pesos admitida pela interface.
 
-Não foi alcançada a garantia sobre o conteúdo da decisão. O segundo caso apresenta uma resposta bem formatada, com citação autêntica e, ainda assim, incorreta, que o sistema não é capaz de detectar. Permanecem como trabalhos futuros a medida de precisão contra rotulação manual, um verificador da compatibilidade entre justificativa e citação, a listagem dos artigos descartados, a validação da consulta e o registro do modelo, dos pesos e da temperatura em cada execução. Enquanto esses elementos não existirem, o arquivo \cod{ranking.csv} deve ser tratado como triagem assistida, e a decisão de incluir um artigo continua a caber a quem lê a justificativa.
+Não foi alcançada a garantia sobre o conteúdo da decisão. O segundo caso apresenta respostas bem formatadas, com citações autênticas e, ainda assim, incorretas, que o sistema não é capaz de detectar. Permanecem como trabalhos futuros a medida de precisão e de revocação em relação a uma rotulação manual, um verificador da compatibilidade entre justificativa e citação, uma etapa de aprovação ou correção por artigo, a listagem dos artigos descartados, a validação da consulta e o registro do modelo, dos pesos e da temperatura em cada execução. Enquanto esses elementos não existirem, o arquivo \cod{ranking.csv} deve ser tratado como resultado de uma triagem assistida, e a decisão de incluir um artigo continua sendo responsabilidade do pesquisador.
 
 % ══════════════════════════════════════════════════════════════
 % Referências: sem numeração de seção, 8 pt, formato dos exemplos do modelo.
